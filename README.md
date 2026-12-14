@@ -107,9 +107,9 @@ en choisit un autre et `--qcm-back highlight` donne le QCM complet au verso.
 
 ## Export depuis Anki
 
-Dans Anki : *Fichier → Exporter…* → format **Paquet Anki (`.apkg`)** et coche
-**« Prendre en charge les anciennes versions d'Anki »**. Sans cette case, le fichier est au
-format récent (`.anki21b`) que l'outil ne lit pas, et il t'en avertit.
+Dans Anki : *Fichier → Exporter…* → format **Paquet Anki (`.apkg`)**, en cochant
+**« Inclure les médias »** pour avoir les images. Le format récent et l'ancien (case « Prendre en
+charge les anciennes versions d'Anki ») sont lus tous les deux.
 
 ## Impression
 

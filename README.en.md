@@ -105,9 +105,9 @@ another file and `--qcm-back highlight` gives the full quiz on the back.
 
 ## Exporting from Anki
 
-In Anki: *File → Export…* → **Anki Deck Package (`.apkg`)** and tick
-**“Support older Anki versions”**. Without it the file uses the new format (`.anki21b`),
-which this tool cannot read (it will tell you so).
+In Anki: *File → Export…* → **Anki Deck Package (`.apkg`)**, with
+**“Include media”** ticked to get the images. Both the new format and the old one (“Support older
+Anki versions” box) are supported.
 
 ## Printing
 

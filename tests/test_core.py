@@ -138,10 +138,13 @@ class CoreTests(unittest.TestCase):
         with self.assertRaises(ApkgError):
             convert(self.apkg, os.path.join(self.tmp.name, "o.pdf"), deck="zzz")
 
-    def test_new_format_rejected(self):
-        bad = make_apkg(tempfile.mkdtemp(), legacy=False)
-        with self.assertRaises(ApkgError):
+    def test_damaged_new_format(self):
+        folder = os.path.join(self.tmp.name, "new")
+        os.mkdir(folder)
+        bad = make_apkg(folder, legacy=False)  # base non compressée : fichier invalide
+        with self.assertRaises(ApkgError) as ctx:
             convert(bad)
+        self.assertEqual(ctx.exception.key, "err.collection")
 
     def test_not_a_zip(self):
         p = os.path.join(self.tmp.name, "x.apkg")

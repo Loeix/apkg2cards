@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 0.7.0-beta.1
+
+- Lecture du format d'export récent d'Anki (`.anki21b`) : plus besoin de cocher « Prendre en
+  charge les anciennes versions d'Anki ».
+- Nouvelle dépendance : `zstandard`.
+
 ## 0.6.0-beta.1
 
 - Les images des propositions et des explications de QCM sont imprimées.

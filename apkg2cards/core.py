@@ -20,7 +20,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Image, Paragraph
 
-from . import fonts, formats
+from . import fonts, formats, package
 from .fonts import setup_font
 from .i18n import get_language, t, t_in
 
@@ -83,16 +83,20 @@ def make_theme(color):
 def _read_collection(dbpath):
     con = sqlite3.connect(dbpath)
     try:
-        models_json, decks_json = con.execute("select models, decks from col").fetchone()
+        if package.has_new_schema(con):
+            models, decks = package.read_models_and_decks(con)
+        else:
+            models, decks = map(json.loads,
+                                con.execute("select models, decks from col").fetchone())
         notes = {nid: (mid, flds.split("\x1f"))
                  for nid, mid, flds in con.execute("select id, mid, flds from notes")}
         rows = con.execute(
             "select nid, did, odid, ord from cards order by did, nid, ord").fetchall()
-    except sqlite3.Error as e:
+    except (sqlite3.Error, ValueError, TypeError) as e:
         raise ApkgError("err.collection", detail=str(e))
     finally:
         con.close()
-    return json.loads(models_json), json.loads(decks_json), notes, rows
+    return models, decks, notes, rows
 
 
 def _read_tags(dbpath):
@@ -109,9 +113,9 @@ def _read_tags(dbpath):
 class LazyMedia:
     """Médias du .apkg, extraits seulement quand une carte en a besoin."""
 
-    def __init__(self, zf, mapping, tmpdir):
+    def __init__(self, zf, mapping, tmpdir, compressed=False):
         names = set(zf.namelist())
-        self._zf, self._tmp = zf, tmpdir
+        self._zf, self._tmp, self._compressed = zf, tmpdir, compressed
         self._num = {fname: num for num, fname in mapping.items() if num in names}
         self._done = {}
         self._lock = threading.Lock()
@@ -122,8 +126,19 @@ class LazyMedia:
             return default
         with self._lock:
             if name not in self._done:
-                self._done[name] = self._zf.extract(num, self._tmp)
-            return self._done[name]
+                try:
+                    self._done[name] = self._extract(num)
+                except Exception:  # média abîmé : traité (et signalé) comme absent
+                    self._done[name] = None
+            return self._done[name] or default
+
+    def _extract(self, num):
+        if not self._compressed:
+            return self._zf.extract(num, self._tmp)
+        path = os.path.join(self._tmp, f"media-{len(self._done)}")
+        with self._zf.open(num) as src:
+            package.decompress_to(src, path)
+        return path
 
 
 class Collection:
@@ -145,23 +160,34 @@ class Collection:
         except (zipfile.BadZipFile, OSError) as e:
             raise ApkgError("err.open", detail=str(e))
         names = self._zf.namelist()
-        if "collection.anki21" in names:
-            dbname = "collection.anki21"
-        elif "collection.anki2" in names and "collection.anki21b" not in names:
-            dbname = "collection.anki2"
-        elif "collection.anki21b" in names:
-            raise ApkgError("err.new_format")
-        else:
+        # Un paquet récent contient aussi un collection.anki2 factice (« mets Anki à jour »),
+        # d'où l'ordre : du plus récent au plus ancien.
+        dbname = next((n for n in ("collection.anki21b", "collection.anki21", "collection.anki2")
+                       if n in names), None)
+        if dbname is None:
             raise ApkgError("err.invalid_apkg")
-        self._zf.extract(dbname, self._tmp.name)
+        recent = dbname == "collection.anki21b"
+        if recent and "meta" in names and package.package_version(
+                self._zf.read("meta")) > package.LATEST_VERSION:
+            raise ApkgError("err.new_format")
+        dbpath = os.path.join(self._tmp.name, dbname)
+        try:
+            if recent:
+                with self._zf.open(dbname) as src:
+                    package.decompress_to(src, dbpath)
+            else:
+                self._zf.extract(dbname, self._tmp.name)
+        except Exception as e:
+            raise ApkgError("err.collection", detail=str(e))
         mapping = {}
         if "media" in names:
             try:
-                mapping = json.loads(self._zf.read("media").decode("utf-8"))
+                raw = self._zf.read("media")
+                mapping = (package.read_media_map(raw) if recent
+                           else json.loads(raw.decode("utf-8")))
             except Exception:
                 mapping = {}
-        self.media = LazyMedia(self._zf, mapping, self._tmp.name)
-        dbpath = os.path.join(self._tmp.name, dbname)
+        self.media = LazyMedia(self._zf, mapping, self._tmp.name, compressed=recent)
         self.models, self.decks, self.notes, self._rows = _read_collection(dbpath)
         self.tags = _read_tags(dbpath)
 

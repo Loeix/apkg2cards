@@ -1,7 +1,7 @@
 STRINGS = {
     # --- errors (core) ---
     "err.open": "Could not open the file: {detail}",
-    "err.new_format": "This .apkg uses the new format. Re-export it from Anki with “Support older Anki versions” checked.",
+    "err.new_format": "This .apkg comes from an Anki version too recent for apkg2cards. Check for updates, or re-export it from Anki with “Support older Anki versions” checked.",
     "err.invalid_apkg": "Invalid .apkg file (no collection found).",
     "err.collection": "Unreadable Anki collection: {detail}",
     "err.bad_color": "Invalid color: {value} (example: #2563eb)",

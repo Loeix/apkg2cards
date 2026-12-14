@@ -9,6 +9,7 @@ venv/
 .vscode/
 # fichiers de travail
 *.apkg
+!tests/data/*.apkg
 *_cartes.pdf
 
 installer/
