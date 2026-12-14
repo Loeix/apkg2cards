@@ -155,13 +155,14 @@ class FontTests(Base):
         self.assertIn("日 本", warning_lines(r)[0])
 
     def test_choice_of_the_font(self):
-        chars = {"Jp": {ord("日")}, "Zh": {ord("日"), ord("汉")}, "Emo": {ord("😀")}}
+        # 🦄 et non 😀 : DejaVu (Linux) contient déjà les emojis les plus anciens
+        chars = {"Jp": {ord("日")}, "Zh": {ord("日"), ord("汉")}, "Emo": {ord("🦄")}}
         with mock.patch.object(fonts, "FALLBACKS", [("Jp", "", 0), ("Zh", "", 0), ("Emo", "", 0)]), \
                 mock.patch.object(fonts, "_fallback_chars", lambda n, p, i: chars[n]):
             main = fonts.setup_font()
             self.assertEqual(fonts.runs("a日b", main), [(main, "a"), ("Jp", "日"), (main, "b")])
             # une seule police pour tout le mot, même si la première a une partie des signes
-            self.assertEqual(fonts.runs("日汉😀", main), [("Zh", "日汉"), ("Emo", "😀")])
+            self.assertEqual(fonts.runs("日汉🦄", main), [("Zh", "日汉"), ("Emo", "🦄")])
             self.assertEqual(fonts.markup("<b>é &lt; 日</b>", main),
                              '<b>é &lt; <font name="Jp">日</font></b>')
             self.assertEqual(fonts.missing_chars("日汉한", main), {"한"})
