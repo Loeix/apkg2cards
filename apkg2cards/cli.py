@@ -3,7 +3,7 @@ import argparse
 import json
 import sys
 
-from .core import DEFAULT_COLOR, ApkgError, convert, list_decks
+from .core import DEFAULT_COLOR, ApkgError, convert, list_decks, warning_lines
 from .formats import FormatBook, load_book
 from .i18n import set_language, t
 
@@ -67,8 +67,8 @@ def main(argv=None):
         print(t("cli.error", msg=e), file=sys.stderr)
         return 1
     print(t("cli.result", cards=r["cards"], output=r["output"], pages=r["pages"]))
-    if r["overflow"]:
-        print(t("cli.overflow", n=r["overflow"]))
+    for line in warning_lines(r):
+        print(t("cli.warning", msg=line))
     return 0
 
 

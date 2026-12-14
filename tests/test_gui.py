@@ -15,7 +15,9 @@ try:
 
     from apkg2cards import __version__, i18n, updater
     from apkg2cards.gui import MainWindow, UpdateDialog
-except ImportError:  # PySide6 absent : on ignore ces tests
+except ImportError:  # PySide6 absent : on ignore ces tests (sauf dans la CI)
+    if os.environ.get("APKG2CARDS_REQUIRE_GUI"):
+        raise
     QApplication = None
 
 from test_core import make_apkg  # noqa: E402

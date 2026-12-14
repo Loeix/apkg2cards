@@ -15,6 +15,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph
 
+from . import fonts
 from .core import plain, to_items
 
 
@@ -29,28 +30,27 @@ def _pstyle(font, size, color, bold=False):
                           alignment=TA_LEFT, textColor=color)
 
 
-def _flows(items, style, aw, ah, media, scale, only_text=False):
+def _flows(items, style, font, aw, max_h, media):
+    """Textes et images d'un champ ; une image occupe au plus `aw` × `max_h`."""
     flows = []
     for kind, val in items:
         if kind == "p":
             try:
-                flows.append(Paragraph(val, style))
+                flows.append(Paragraph(fonts.markup(val, font), style))
             except Exception:  # noqa: BLE001
-                flows.append(Paragraph(html.escape(plain(val)), style))
-        elif not only_text:
+                flows.append(Paragraph(fonts.markup(html.escape(plain(val)), font), style))
+        else:
             path = media.get(os.path.basename(val))
-            if not path:
-                continue
             try:
                 iw, ih = ImageReader(path).getSize()
-                r = min(aw / iw, ah * 0.6 * scale / ih, 1.5)
+                r = min(aw / iw, max_h / ih, 1.5)
                 flows.append(Image(path, iw * r, ih * r))
             except Exception:  # noqa: BLE001
                 flows.append(Paragraph("[image]", style))
     return flows
 
 
-def _stack(c, flows, width):
+def _stack(c, flows, width, center=True):
     """Hauteur d'une pile de blocs + fonction qui la dessine (haut-gauche = x, ytop)."""
     heights = [f.wrapOn(c, width, 10 ** 6)[1] for f in flows]
     total = sum(heights) + 2 * max(0, len(flows) - 1)
@@ -59,7 +59,8 @@ def _stack(c, flows, width):
         cur = ytop
         for f, h in zip(flows, heights):
             cur -= h
-            f.drawOn(c, x + ((width - f.drawWidth) / 2 if isinstance(f, Image) else 0), cur)
+            shift = (width - f.drawWidth) / 2 if center and isinstance(f, Image) else 0
+            f.drawOn(c, x + shift, cur)
             cur -= 2
 
     return total, draw
@@ -91,6 +92,32 @@ class RichSide:
     def __bool__(self):
         return bool(self.elements)
 
+    def _items(self):
+        for el in self.elements:
+            if el[0] == "text":
+                yield from el[1]
+            elif el[0] == "explain":
+                yield from el[2]
+            elif el[0] == "choices":
+                # « bonne réponse seule » : les autres propositions ne sont pas imprimées
+                only = el[2] if el[3] == "correct_only" and el[2] else range(len(el[1]))
+                for k in only:
+                    yield from el[1][k][1]
+
+    def texts(self):
+        """Textes imprimés, sans balises (pour core.inspect_cards)."""
+        out = [plain(v) for k, v in self._items() if k == "p"]
+        for el in self.elements:
+            if el[0] == "tag":
+                out += el[1]
+            elif el[0] in ("text", "explain"):
+                out.append(el[3] if el[0] == "text" else el[1])
+        return out
+
+    def images(self):
+        """Noms des images imprimées."""
+        return [v for k, v in self._items() if k == "img"]
+
     # -- construction des blocs -------------------------------------------------
     def _boxes(self, c, aw, ah, size, font, media, scale):
         boxes = []
@@ -101,9 +128,9 @@ class RichSide:
             elif kind == "text":
                 boxes.append(self._text(c, el, aw, ah, size, font, media, scale))
             elif kind == "explain":
-                boxes.append(self._explain(c, el, aw, size, font) + (0.55,))
+                boxes.append(self._explain(c, el, aw, ah * scale, size, font, media) + (0.55,))
             else:
-                boxes.append(self._choices(c, el, aw, size, font) + (0.55,))
+                boxes.append(self._choices(c, el, aw, ah * scale, size, font, media) + (0.55,))
         return boxes
 
     def _tag(self, c, labels, aw, size, font):
@@ -112,17 +139,16 @@ class RichSide:
         face = _font(font, True)
         text = "  ·  ".join(labels).upper()
         maxw = aw - fs * 1.6
-        while text and c.stringWidth(text, face, fs) > maxw:
-            text = text[:-2].rstrip() + "…"
-        h, w = fs * 1.9, c.stringWidth(text, face, fs) + fs * 1.6
+        while text and fonts.text_width(c, text, face, fs, font) > maxw:
+            text = text[:-2].rstrip() + "…" if len(text) > 1 else ""
+        h, w = fs * 1.9, fonts.text_width(c, text, face, fs, font) + fs * 1.6
 
         def draw(x, ytop):
             c.saveState()
             c.setFillColor(sk.accent_soft)
             c.roundRect(x, ytop - h, w, h, h / 2, stroke=0, fill=1)
             c.setFillColor(sk.accent)
-            c.setFont(face, fs)
-            c.drawString(x + fs * 0.8, ytop - h / 2 - fs * 0.34, text)
+            fonts.draw_text(c, x + fs * 0.8, ytop - h / 2 - fs * 0.34, text, face, fs, font)
             c.restoreState()
 
         return h, draw
@@ -139,22 +165,22 @@ class RichSide:
         flows = []
         if label:
             lab = _pstyle(font, max(5.0, size * 0.62), sk.muted, True)
-            flows.append(Paragraph(html.escape(label.upper()), lab))
-        flows += _flows(items, _pstyle(font, fs, color, bold), aw, ah, media, scale)
+            flows.append(Paragraph(fonts.markup(html.escape(label.upper()), font), lab))
+        flows += _flows(items, _pstyle(font, fs, color, bold), font, aw, ah * 0.6 * scale, media)
         h, draw = _stack(c, flows, aw)
         return h, draw, after
 
-    def _explain(self, c, el, aw, size, font):
+    def _explain(self, c, el, aw, ah, size, font, media):
         sk = self.skin
         _, label, items = el
         pad, bar = size * 0.55, 3.0
         inner = aw - 2 * pad - bar
         flows = []
         if label:
-            flows.append(Paragraph(html.escape(label.upper()),
+            flows.append(Paragraph(fonts.markup(html.escape(label.upper()), font),
                                    _pstyle(font, max(5.0, size * 0.62), sk.ok, True)))
-        flows += _flows(items, _pstyle(font, size * sk.explain_ratio, sk.text), inner, 0, {}, 1,
-                        only_text=True)
+        flows += _flows(items, _pstyle(font, size * sk.explain_ratio, sk.text), font, inner,
+                        ah * 0.4, media)
         th, draw_text = _stack(c, flows, inner)
         h = th + 2 * pad
         radius = min(sk.radius, h * 0.3)
@@ -173,7 +199,7 @@ class RichSide:
 
         return h, draw
 
-    def _choices(self, c, el, aw, size, font):
+    def _choices(self, c, el, aw, ah, size, font, media):
         sk = self.skin
         _, rows, good, show = el
         if show == "correct_only" and good:
@@ -185,10 +211,12 @@ class RichSide:
         fs = max(5.0, size * sk.opt_ratio)
         d, padx, padv, gapc, rgap = max(fs * 1.65, 11.0), fs * 0.7, fs * 0.5, fs * 0.6, fs * 0.45
         tw = aw - 2 * padx - d - gapc
+        # place d'une image : elle se partage la hauteur avec les autres propositions
+        img_h = ah * (0.5 if len(rows) == 1 else 0.7 / len(rows))
         built = []
         for (letter, items), _, state in rows:
-            flows = _flows(items, _pstyle(font, fs, sk.text), tw, 0, {}, 1, only_text=True)
-            th, draw_text = _stack(c, flows, tw)
+            flows = _flows(items, _pstyle(font, fs, sk.text), font, tw, img_h, media)
+            th, draw_text = _stack(c, flows, tw, center=False)
             built.append((letter, state, th, draw_text, max(th, d * 0.8) + 2 * padv))
         total = sum(b[4] for b in built) + rgap * max(0, len(built) - 1)
         bold = _font(font, True)

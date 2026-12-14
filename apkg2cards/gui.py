@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox
 
 from . import __version__, updater
 from .core import (DEFAULT_COLOR, ApkgError, Collection, convert, render_page_preview,
-                   render_preview)
+                   render_preview, warning_lines)
 from .editor import FormatEditor
 from .formats import load_book
 from .i18n import LANGUAGES, detect_system_language, get_language, set_language, t
@@ -949,8 +949,8 @@ class MainWindow(QMainWindow):
     def _converted(self, r):
         self.last_pdf = r["output"]
         self.set_status("status.done", cards=r["cards"], pages=r["pages"])
-        if r["overflow"]:
-            self.status.setText(self.status.text() + t("status.overflow", n=r["overflow"]))
+        for line in warning_lines(r):
+            self.status.setText(self.status.text() + "\n⚠ " + line)
         self.go_btn.setEnabled(True)
         self.open_btn.setEnabled(True)
 

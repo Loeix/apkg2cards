@@ -19,7 +19,9 @@ try:
     from apkg2cards.editor import FormatEditor
     from apkg2cards.gui import THEMES, CardView, MainWindow
     from apkg2cards.richcard import RichSide
-except ImportError:  # PySide6 absent : on ignore ces tests
+except ImportError:  # PySide6 absent : on ignore ces tests (sauf dans la CI)
+    if os.environ.get("APKG2CARDS_REQUIRE_GUI"):
+        raise
     QApplication = None
 
 from qcm_fixture import make_qcm_apkg  # noqa: E402

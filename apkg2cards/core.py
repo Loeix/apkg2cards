@@ -17,12 +17,11 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Image, Paragraph
 
-from . import formats
+from . import fonts, formats
+from .fonts import setup_font
 from .i18n import get_language, t, t_in
 
 
@@ -76,41 +75,6 @@ def make_theme(color):
         # couleur du texte des trous (cloze), assez foncée pour rester lisible
         "accent": _hex(_mix(main, colors.black, 0.15 if lum <= 0.6 else 0.5)),
     }
-
-
-# --------------------------------------------------------------------------
-# Polices (accents, symboles ; DejaVu / Arial, sinon Helvetica)
-# --------------------------------------------------------------------------
-FONT_SETS = [
-    ("DejaVu", [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-BoldOblique.ttf"]),
-    ("ArialW", [
-        r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\arialbd.ttf",
-        r"C:\Windows\Fonts\ariali.ttf", r"C:\Windows\Fonts\arialbi.ttf"]),
-    ("ArialM", [
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf"]),
-]
-
-
-def setup_font():
-    for name, paths in FONT_SETS:
-        if all(os.path.exists(p) for p in paths):
-            try:
-                for tag, p in zip(("", "-B", "-I", "-BI"), paths):
-                    pdfmetrics.registerFont(TTFont(name + tag, p))
-                pdfmetrics.registerFontFamily(
-                    name, normal=name, bold=name + "-B",
-                    italic=name + "-I", boldItalic=name + "-BI")
-                return name
-            except Exception:
-                continue
-    return "Helvetica"
 
 
 # --------------------------------------------------------------------------
@@ -312,18 +276,56 @@ def list_decks(apkg):
 # --------------------------------------------------------------------------
 # Rendu des templates Anki
 # --------------------------------------------------------------------------
-CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)(?:::(.*?))?\}\}", re.S)
+_CLOZE_TOKEN = re.compile(r"\{\{c(\d+(?:,\d+)*)::|\}\}")
 HR_RE = re.compile(r"<hr\s+id=[\"']?answer[\"']?\s*/?>", re.I)
 
 
+def _parse_cloze(text):
+    """Texte à trous -> arbre : liste de textes et de trous {"nums", "raw", "nodes", "hint"}."""
+    root = {"nodes": []}
+    stack, pos = [root], 0
+
+    def add(chunk):
+        if chunk:
+            stack[-1]["nodes"].append(chunk)
+
+    for m in _CLOZE_TOKEN.finditer(text):
+        if m.group(1):
+            add(text[pos:m.start()])
+            stack.append({"nums": {int(n) for n in m.group(1).split(",")}, "raw": m.group(0),
+                          "nodes": [], "hint": None})
+        elif len(stack) > 1:
+            add(text[pos:m.start()])
+            done = stack.pop()
+            for i, node in enumerate(done["nodes"]):  # l'indice suit le premier « :: »
+                if isinstance(node, str) and "::" in node:
+                    done["nodes"][i], done["hint"] = node.split("::", 1)
+                    break
+            stack[-1]["nodes"].append(done)
+        else:
+            continue  # « }} » hors d'un trou : simple texte
+        pos = m.end()
+    add(text[pos:])
+    while len(stack) > 1:  # trou jamais refermé : on rend le texte tel qu'il est écrit
+        open_ = stack.pop()
+        stack[-1]["nodes"] += [open_["raw"], *open_["nodes"]]
+    return root["nodes"]
+
+
 def apply_cloze(text, n, reveal):
-    def repl(m):
-        if int(m.group(1)) == n:
-            if reveal:
-                return f"<cl>{m.group(2)}</cl>"
-            return f"<cl>[{m.group(3) or '...'}]</cl>"
-        return m.group(2)
-    return CLOZE_RE.sub(repl, text)
+    """Cache (ou révèle) le trou n° `n`. Les trous peuvent être imbriqués, ou porter plusieurs
+    numéros ({{c1,2::…}})."""
+    def out(nodes, active):
+        return "".join(node if isinstance(node, str) else one(node, active) for node in nodes)
+
+    def one(node, active):
+        if n not in node["nums"] or active:
+            return out(node["nodes"], active)
+        if reveal:
+            return f"<cl>{out(node['nodes'], True)}</cl>"
+        return f"<cl>[{node['hint'] or '...'}]</cl>"
+
+    return out(_parse_cloze(text), False)
 
 
 def plain(s):
@@ -463,13 +465,11 @@ def _make_flowables(items, size, aw, ah, font, media, scale):
     for kind, val in items:
         if kind == "p":
             try:
-                flows.append(Paragraph(val, style))
+                flows.append(Paragraph(fonts.markup(val, font), style))
             except Exception:
-                flows.append(Paragraph(html.escape(plain(val)), style))
+                flows.append(Paragraph(fonts.markup(html.escape(plain(val)), font), style))
         else:
             path = media.get(os.path.basename(val))
-            if not path:
-                continue
             try:
                 iw, ih = ImageReader(path).getSize()
                 r = min(aw / iw, ah * 0.7 * scale / ih, 1.5)
@@ -535,12 +535,11 @@ def _draw_card(c, x, y, w, h, items, side, deck, font, media, base_size, theme, 
     c.drawString(x + 4 * mm, ty, label)
     maxw = w - 12 * mm - c.stringWidth(label, bold, 7.5)
     name = deck
-    if c.stringWidth(name, font, 7) > maxw:
-        while name and c.stringWidth(name + "…", font, 7) > maxw:
+    if fonts.text_width(c, name, font, 7) > maxw:
+        while name and fonts.text_width(c, name + "…", font, 7) > maxw:
             name = name[:-1]
         name = name + "…" if name else ""
-    c.setFont(font, 7)
-    c.drawRightString(x + w - 4 * mm, ty, name)
+    fonts.draw_text(c, x + w - 4 * mm - fonts.text_width(c, name, font, 7), ty, name, font, 7)
 
     if hasattr(items, "draw"):  # côté décrit par un format (richcard.RichSide)
         return items.draw(c, x, y, w, h - band, font, media, base_size)
@@ -589,12 +588,80 @@ def _draw_sheet(c, chunk, side, page, m, cw, ch, cols, rows, mirror_cols, font, 
     return overflow
 
 
+MATH_RE = re.compile(r"\\\(|\\\[|\[latex\]|\[\${1,2}\]", re.I)
+
+
+def inspect_cards(cards, media, font):
+    """Ce qui ne pourra pas être imprimé correctement, pour en avertir l'utilisateur :
+    images absentes du paquet ou illisibles, caractères sans police, formules, écritures non
+    gérées. Les trois premiers sont des listes triées, les autres un nombre de cartes."""
+    absent, unreadable, chars, readable = set(), set(), set(), set()
+    math = shaping = 0
+    for front, back, deck in cards:
+        texts = [deck]
+        for side in (front, back):
+            texts += side.texts() if hasattr(side, "texts") else [
+                plain(v) for k, v in side if k == "p"]
+            for src in (side.images() if hasattr(side, "images") else
+                        [v for k, v in side if k == "img"]):
+                name = os.path.basename(src)
+                if name in absent or name in unreadable or name in readable:
+                    continue
+                path = media.get(name)
+                if not path:
+                    absent.add(name)
+                    continue
+                try:
+                    ImageReader(path).getSize()
+                    readable.add(name)
+                except Exception:
+                    unreadable.add(name)
+        text = "\n".join(texts)
+        chars |= fonts.missing_chars(text, font)
+        math += bool(MATH_RE.search(text))
+        shaping += fonts.needs_shaping(text)
+    return {"missing_images": sorted(absent), "unreadable_images": sorted(unreadable),
+            "missing_chars": sorted(chars), "math_cards": math, "shaping_cards": shaping}
+
+
+def _some(values, sep=", ", limit=5):
+    return sep.join(values[:limit]) + ("…" if len(values) > limit else "")
+
+
+def warning_lines(result):
+    """Avertissements d'une conversion (résultat de convert()), traduits, un par ligne."""
+    out = []
+    if result.get("overflow"):
+        out.append(t("warn.overflow", n=result["overflow"]))
+    for key in ("missing_images", "unreadable_images"):
+        if result.get(key):
+            out.append(t("warn." + key, n=len(result[key]), names=_some(result[key])))
+    if result.get("missing_chars"):
+        out.append(t("warn.missing_chars", n=len(result["missing_chars"]),
+                     chars=_some(result["missing_chars"], " ", 12)))
+    for key in ("math_cards", "shaping_cards"):
+        if result.get(key):
+            out.append(t("warn." + key, n=result[key]))
+    return out
+
+
+def _check_writable(path):
+    """Échoue tout de suite si le PDF existant est verrouillé (ouvert dans un lecteur)."""
+    if os.path.exists(path):
+        try:
+            with open(path, "r+b"):
+                pass
+        except OSError as e:
+            raise ApkgError("err.write", path=path, detail=e.strerror or str(e))
+
+
 def convert(apkg, output=None, cols=2, rows=4, margin=8.0, font_size=16.0,
             landscape=False, flip="long", deck=None, include_reversed=False,
             color=DEFAULT_COLOR, lang=None, formats=None, on_progress=None):
     """Convertit `apkg` en PDF. `lang` : langue des libellés des cartes (défaut : langue courante).
     `formats` : FormatBook (formats de notes) ; par défaut, seul le QCM est reconnu automatiquement.
-    Renvoie un dict (output, cards, pages, overflow).
+    Renvoie un dict : output, cards, pages, overflow, et les problèmes relevés par
+    inspect_cards() (voir aussi warning_lines()).
 
     Une carte physique a deux faces : par défaut, on ne garde qu'une carte par note
     (hors cloze), ce qui évite les doublons des types « Basique (et carte inversée) ».
@@ -603,6 +670,8 @@ def convert(apkg, output=None, cols=2, rows=4, margin=8.0, font_size=16.0,
     theme = make_theme(color)
     labels = card_labels(lang)
     page, m, cw, ch = _geometry(cols, rows, margin, landscape)
+    out = output or os.path.splitext(apkg)[0] + "_cartes.pdf"
+    _check_writable(out)
 
     with Collection(apkg) as col:
         cards = col.cards(deck, include_reversed, theme["accent"], formats_book=formats,
@@ -611,7 +680,7 @@ def convert(apkg, output=None, cols=2, rows=4, margin=8.0, font_size=16.0,
             raise ApkgError("err.no_cards")
 
         font = setup_font()
-        out = output or os.path.splitext(apkg)[0] + "_cartes.pdf"
+        problems = inspect_cards(cards, col.media, font)
         c = canvas.Canvas(out, pagesize=page)
         c.setTitle("Flashcards")
 
@@ -626,10 +695,13 @@ def convert(apkg, output=None, cols=2, rows=4, margin=8.0, font_size=16.0,
                 c.showPage()
             if on_progress:
                 on_progress(min(start + per, len(cards)), len(cards))
-        c.save()
+        try:
+            c.save()
+        except OSError as e:
+            raise ApkgError("err.write", path=out, detail=e.strerror or str(e))
 
     return {"output": out, "cards": len(cards),
-            "pages": -(-len(cards) // per) * 2, "overflow": overflow}
+            "pages": -(-len(cards) // per) * 2, "overflow": overflow, **problems}
 
 
 # --------------------------------------------------------------------------

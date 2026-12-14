@@ -25,6 +25,9 @@ miroir pour tomber pile derrière leur recto.
 - Une carte par note : les cartes inversées ne sont pas imprimées en double (option pour les inclure)
 - **QCM et formats de notes** : mise en page automatique des QCM (aux couleurs du CSS de la note)
   et **éditeur de champs** pour n'importe quel type de note, avec aperçu en direct
+- **Japonais, chinois, coréen, emojis, symboles** : police de secours choisie automatiquement
+  parmi celles du système
+- **Avertissements après la conversion** : images manquantes, caractères sans police, formules…
 - Glisser-déposer d'un `.apkg` dans la fenêtre, filtre par paquet
 
 ## Installation
@@ -164,11 +167,13 @@ toutes les clés et tous les paramètres `{...}` sont présents.
 
 - Le rendu suit les templates du type de note (champs, conditions, cloze) mais ignore leur CSS
   et leur JavaScript. Seuls les formats de notes (QCM reconnu, ou mise en page de l'éditeur)
-  reprennent les couleurs, tailles et arrondis du CSS (pas le mode nuit). Les images webp/svg
+  reprennent les couleurs, tailles et arrondis du CSS (pas le mode nuit). Les images svg
   ne sont pas gérées (affichées `[image]`).
-- Le LaTeX / MathJax n'est pas rendu.
+- Le LaTeX / MathJax n'est pas rendu : son code est imprimé, avec un avertissement.
+- L'arabe, l'hébreu et les écritures indiennes sont mal assemblés (avertissement aussi).
 - Les polices DejaVu (Linux) ou Arial (Windows/macOS) sont utilisées si présentes,
-  sinon Helvetica (certains symboles peuvent manquer).
+  sinon Helvetica. Pour le japonais, le chinois et le coréen sous Linux, installe une police
+  TrueType comme `fonts-wqy-zenhei` (les polices Noto CJK ne sont pas utilisables).
 - Mise à jour automatique : Windows uniquement, application installée.
 
 ## Développement

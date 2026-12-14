@@ -24,6 +24,9 @@ to be printed double-sided and cut out. Backs are mirrored so each one lands exa
 - One card per note: reversed cards are not printed twice (option to include them)
 - **Multiple-choice and note formats**: automatic layout of quiz cards (in the note's CSS colors)
   and a **field editor** for any note type, with live preview
+- **Japanese, Chinese, Korean, emoji, symbols**: a fallback font is picked automatically among
+  the system's
+- **Warnings after a conversion**: missing images, characters without a font, formulas…
 - Drag and drop an `.apkg` into the window, deck filter
 
 ## Installation
@@ -155,10 +158,13 @@ and every `{...}` placeholder is present.
 
 - Rendering follows the note type's templates (fields, conditionals, cloze) but ignores their CSS
   and JavaScript. Only note formats (a detected quiz, or a layout from the editor) take over the
-  CSS colors, sizes and corner radii (not night mode). webp/svg images are not supported
+  CSS colors, sizes and corner radii (not night mode). svg images are not supported
   (shown as `[image]`).
-- LaTeX / MathJax is not rendered.
+- LaTeX / MathJax is not rendered: its code is printed, with a warning.
+- Arabic, Hebrew and Indic scripts are badly joined (also with a warning).
 - DejaVu (Linux) or Arial (Windows/macOS) fonts are used when available, otherwise Helvetica.
+  For Japanese, Chinese and Korean on Linux, install a TrueType font such as `fonts-wqy-zenhei`
+  (Noto CJK fonts cannot be used).
 - Automatic update: Windows only, installed app.
 
 ## Development

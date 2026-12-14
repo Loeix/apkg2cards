@@ -8,6 +8,7 @@ STRINGS = {
     "err.grid_min": "Il faut au moins 1 colonne et 1 ligne.",
     "err.too_small": "Cartes trop petites : réduis le nombre de colonnes/lignes.",
     "err.no_cards": "Aucune carte trouvée (vérifie le filtre de paquet).",
+    "err.write": "Impossible d'écrire le PDF : {path} ({detail}). S'il est ouvert dans un lecteur, ferme-le, ou choisis un autre nom.",
     "err.unexpected": "Erreur inattendue : {detail}",
     # --- cartes imprimées ---
     "card.front": "QUESTION",
@@ -62,8 +63,14 @@ STRINGS = {
     "status.loaded": "Paquet chargé.",
     "status.converting": "Conversion en cours…",
     "status.done": "{cards} cartes → {pages} pages (recto-verso).",
-    "status.overflow": " {n} face(s) très longue(s) : texte fortement réduit.",
     "status.error": "Erreur : {msg}",
+    # --- avertissements après conversion ---
+    "warn.overflow": "{n} face(s) très longue(s) : texte fortement réduit.",
+    "warn.missing_images": "{n} image(s) absente(s) du paquet : {names}",
+    "warn.unreadable_images": "{n} image(s) dans un format non géré : {names}",
+    "warn.missing_chars": "{n} caractère(s) sans police pour les imprimer : {chars}",
+    "warn.math_cards": "{n} carte(s) avec des formules LaTeX/MathJax : leur code est imprimé tel quel.",
+    "warn.shaping_cards": "{n} carte(s) en arabe, hébreu ou écriture indienne : lettres mal ordonnées ou mal liées.",
     # --- boîtes de dialogue ---
     "dlg.invalid_file": "Fichier invalide",
     "dlg.missing_file": "Fichier manquant",
@@ -182,7 +189,7 @@ STRINGS = {
     "fmt.saved_err": "Impossible d'enregistrer les formats : {detail}",
     # --- ligne de commande ---
     "cli.result": "{cards} cartes -> {output} ({pages} pages, recto-verso)",
-    "cli.overflow": "Attention : {n} face(s) très longue(s), texte fortement réduit.",
+    "cli.warning": "Attention : {msg}",
     "cli.error": "Erreur : {msg}",
     "cli.formats_missing": "Fichier de formats introuvable ou illisible : {path}",
 }

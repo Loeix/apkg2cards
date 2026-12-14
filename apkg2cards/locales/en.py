@@ -8,6 +8,7 @@ STRINGS = {
     "err.grid_min": "At least 1 column and 1 row are required.",
     "err.too_small": "Cards are too small: reduce the number of columns/rows.",
     "err.no_cards": "No cards found (check the deck filter).",
+    "err.write": "Could not write the PDF: {path} ({detail}). If it is open in a viewer, close it, or choose another name.",
     "err.unexpected": "Unexpected error: {detail}",
     # --- printed cards ---
     "card.front": "QUESTION",
@@ -62,8 +63,14 @@ STRINGS = {
     "status.loaded": "Deck loaded.",
     "status.converting": "Converting…",
     "status.done": "{cards} cards → {pages} pages (double-sided).",
-    "status.overflow": " {n} side(s) very long: text heavily reduced.",
     "status.error": "Error: {msg}",
+    # --- warnings after a conversion ---
+    "warn.overflow": "{n} side(s) very long: text heavily reduced.",
+    "warn.missing_images": "{n} image(s) missing from the deck: {names}",
+    "warn.unreadable_images": "{n} image(s) in an unsupported format: {names}",
+    "warn.missing_chars": "{n} character(s) with no font to print them: {chars}",
+    "warn.math_cards": "{n} card(s) with LaTeX/MathJax formulas: their code is printed as is.",
+    "warn.shaping_cards": "{n} card(s) in Arabic, Hebrew or an Indic script: letters misordered or badly joined.",
     # --- dialogs ---
     "dlg.invalid_file": "Invalid file",
     "dlg.missing_file": "Missing file",
@@ -122,7 +129,7 @@ STRINGS = {
     "upd.err.disk": "Could not write the downloaded file: {detail}",
     # --- command line ---
     "cli.result": "{cards} cards -> {output} ({pages} pages, double-sided)",
-    "cli.overflow": "Warning: {n} side(s) very long, text heavily reduced.",
+    "cli.warning": "Warning: {msg}",
     "cli.error": "Error: {msg}",
     "cli.formats_missing": "Formats file not found or unreadable: {path}",
     # --- note formats (multiple choice, custom fields) ---
